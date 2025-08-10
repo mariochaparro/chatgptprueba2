@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Infinite Canvas – Mario Chaparro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --brand:#436A65;
+    --brand-900:#2e4a47;
+    --bg:#0b0d10;
+    --panel:#101418;
+    --panel-2:#0f1414;
+    --ink:#e7eeee;
+    --muted:#a3b1b1;
+    --card:#141b1b;
+    --shadow:0 12px 40px rgba(0,0,0,.35);
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font: 15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; color:var(--ink); background:var(--bg); overflow:hidden}
+
+  /* Fondo degradado con ruido */
+  .bg{
+    position:fixed; inset:0; z-index:-2;
+    background:
+      radial-gradient(1200px 600px at 15% 10%, rgba(67,106,101,.35), transparent 60%),
+      radial-gradient(800px 500px at 85% 20%, rgba(67,106,101,.25), transparent 60%),
+      radial-gradient(900px 700px at 70% 85%, rgba(245,165,36,.12), transparent 60%),
+      linear-gradient(180deg,#0c1014 0%,#0b0d10 100%);
+    filter:saturate(115%);
+  }
+  .noise{position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:.06; mix-blend-mode:overlay}
+
+  /* Barra superior */
+  .topbar{
+    position:fixed; inset:12px 12px auto 12px; display:flex; align-items:center; gap:8px;
+    background:rgba(16,20,24,.75); border:1px solid rgba(255,255,255,.06);
+    backdrop-filter:saturate(180%) blur(10px);
+    border-radius:14px; padding:8px 10px; z-index:50;
+  }
+  .brand-dot{width:28px;height:28px;border-radius:50%;background:var(--brand); display:grid;place-items:center; font-weight:800; font-family:Montserrat,sans-serif; color:#fff}
+  .title{font-family:Montserrat,sans-serif; font-weight:800; letter-spacing:.3px; margin-right:8px}
+  .sep{width:1px;height:22px;background:rgba(255,255,255,.08); margin:0 4px}
+  .btn{appearance:none;border:1px solid rgba(255,255,255,.08); background:var(--panel); color:var(--ink); border-radius:10px; padding:8px 10px; cursor:pointer}
+  .btn:hover{border-color:rgba(255,255,255,.18)}
+  .btn.brand{background:var(--brand); border-color:var(--brand-900); color:#fff}
+  .hint{color:var(--muted)}
+  .chip{padding:6px 8px;border-radius:999px;background:rgba(67,106,101,.15); color:#cfe1de; border:1px solid rgba(67,106,101,.35)}
+
+  /* Lienzo */
+  .viewport{position:fixed; inset:0}
+  .canvas{
+    position:absolute; left:50%; top:50%;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  /* patrón cuadriculado sutil */
+  .grid{
+    position:absolute; inset:-40000px;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* Tarjetas */
+  .card{
+    position:absolute; min-width:220px; min-height:120px; max-width:1000px;
+    background:var(--card); border:1px solid rgba(255,255,255,.08);
+    border-radius:var(--radius); box-shadow:var(--shadow);
+    overflow:hidden; user-select:none;
+  }
+  .card header{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:8px 12px; background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0));
+    border-bottom:1px solid rgba(255,255,255,.05);
+    cursor:move;
+  }
+  .card .handle{display:flex; align-items:center; gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--brand)}
+  .card .actions{display:flex; align-items:center; gap:6px}
+  .iconbtn{background:transparent;border:0;color:var(--muted);cursor:pointer}
+  .iconbtn:hover{color:#fff}
+  .content{padding:12px}
+  .content img, .content video, .content iframe{display:block; max-width:100%; border-radius:12px}
+  .content pre{white-space:pre-wrap; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:#dce6e6; background:#0f1414; padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,.06)}
+  .content .linkcard{display:grid; gap:8px; background:#0f1414; padding:12px; border:1px solid rgba(255,255,255,.06); border-radius:12px}
+  .resize{position:absolute; right:8px; bottom:8px; width:14px; height:14px; cursor:nwse-resize; opacity:.6}
+  .resize:before{content:''; position:absolute; inset:0; border-right:2px solid rgba(255,255,255,.35); border-bottom:2px solid rgba(255,255,255,.35); border-radius:2px}
+
+  /* Ayudas */
+  .dropzone{
+    position:fixed; inset:0; border:2px dashed rgba(67,106,101,.6); border-radius:16px;
+    display:none; place-items:center; color:#cfe1de; background:rgba(67,106,101,.1); z-index:40;
+    font-family:Montserrat,sans-serif; font-weight:700; letter-spacing:.4px;
+  }
+  .help{position:fixed; right:12px; bottom:12px; background:rgba(16,20,24,.8); border:1px solid rgba(255,255,255,.06); border-radius:12px; padding:10px 12px}
+  .kbd{background:#0f1414; border:1px solid rgba(255,255,255,.12); padding:2px 6px; border-radius:6px}
+</style>
+</head>
+<body>
+  <div class="bg"></div>
+  <svg class="noise" xmlns="http://www.w3.org/2000/svg">
+    <filter id="n"><feTurbulence baseFrequency=".75" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <rect width="100%" height="100%" filter="url(#n)"/>
+  </svg>
+
+  <div class="topbar">
+    <div class="brand-dot">MC</div>
+    <div class="title">Infinite Canvas</div>
+    <span class="chip">arrastra imágenes · vídeos · txt · enlaces</span>
+    <div class="sep"></div>
+    <button class="btn" id="addNote">Nueva nota</button>
+    <button class="btn" id="zoomOut">-</button>
+    <button class="btn brand" id="zoomReset">100%</button>
+    <button class="btn" id="zoomIn">+</button>
+    <div class="sep"></div>
+    <button class="btn" id="save">Guardar</button>
+    <button class="btn" id="clear">Limpiar</button>
+    <div class="sep"></div>
+    <span class="hint">Pan: <span class="kbd">Espacio</span> + arrastrar • Zoom: rueda</span>
+  </div>
+
+  <div class="dropzone" id="dropzone">Suelta archivos o enlaces aquí</div>
+
+  <div class="viewport" id="viewport">
+    <div class="canvas" id="canvas">
+      <div class="grid"></div>
+      <!-- Las tarjetas se insertan aquí -->
+    </div>
+  </div>
+
+  <div class="help">
+    <div><strong>Consejos</strong></div>
+    <div>- Puedes pegar un enlace con <span class="kbd">Ctrl/⌘+V</span></div>
+    <div>- Doble clic en la tarjeta para editar texto</div>
+  </div>
+
+<script>
+(function(){
+  const vp = document.getElementById('viewport');
+  const canvas = document.getElementById('canvas');
+  const grid = canvas.querySelector('.grid');
+  const dropzone = document.getElementById('dropzone');
+
+  // ------- Transform (pan/zoom) -------
+  let scale = 1, origin = {x:0, y:0}; // origin = world point at the canvas top-left
+  let isPanning = false, last = {x:0,y:0};
+  const setTransform = () => {
+    canvas.style.transform = `translate(${origin.x}px, ${origin.y}px) scale(${scale})`;
+  };
+  const setGridSize = () => { grid.style.transform = `translate(-50%, -50%)`; };
+  setTransform(); setGridSize();
+
+  // Wheel zoom
+  vp.addEventListener('wheel', (e)=>{
+    if (!e.ctrlKey && !e.metaKey) return; // ctrl/cmd+wheel to zoom
+    e.preventDefault();
+    const rect = vp.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const wx = (mx - origin.x)/scale, wy = (my - origin.y)/scale; // world coords under mouse
+    const delta = Math.exp((-e.deltaY/200));
+    scale = Math.min(3, Math.max(0.2, scale*delta));
+    origin.x = mx - wx*scale;
+    origin.y = my - wy*scale;
+    setTransform(); updateZoomLabel();
+  }, {passive:false});
+
+  // Space + drag to pan
+  let spaceDown = false;
+  window.addEventListener('keydown', (e)=>{ if(e.code==='Space'){ spaceDown=true; e.preventDefault(); document.body.style.cursor='grab'; }});
+  window.addEventListener('keyup', (e)=>{ if(e.code==='Space'){ spaceDown=false; document.body.style.cursor=''; }});
+  vp.addEventListener('mousedown', e=>{
+    if(!spaceDown || e.button!==0) return;
+    isPanning=true; last.x=e.clientX; last.y=e.clientY; document.body.style.cursor='grabbing';
+  });
+  window.addEventListener('mousemove', e=>{
+    if(!isPanning) return;
+    origin.x += (e.clientX-last.x);
+    origin.y += (e.clientY-last.y);
+    last.x=e.clientX; last.y=e.clientY;
+    setTransform();
+  });
+  window.addEventListener('mouseup', ()=>{ isPanning=false; document.body.style.cursor=''; });
+
+  // ------- Toolbar -------
+  document.getElementById('zoomIn').onclick = ()=>{ scale=Math.min(3, scale*1.1); setTransform(); updateZoomLabel(); };
+  document.getElementById('zoomOut').onclick = ()=>{ scale=Math.max(0.2, scale/1.1); setTransform(); updateZoomLabel(); };
+  const updateZoomLabel=()=> document.getElementById('zoomReset').textContent = Math.round(scale*100)+'%';
+  document.getElementById('zoomReset').onclick = ()=>{ scale=1; origin={x:0,y:0}; setTransform(); updateZoomLabel(); };
+  document.getElementById('addNote').onclick = ()=> spawnTextCard('Doble clic para editar…', worldCenter().x, worldCenter().y);
+
+  // ------- DnD & paste -------
+  const showDZ = (v)=> dropzone.style.display = v?'grid':'none';
+  ;['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e=>{ e.preventDefault(); showDZ(true); }));
+  ;['dragleave','drop'].forEach(ev => window.addEventListener(ev, e=>{ if(e.target===dropzone) showDZ(false); }));
+  window.addEventListener('drop', async (e)=>{
+    e.preventDefault(); showDZ(false);
+    const {x,y} = toWorld(e.clientX, e.clientY);
+    const dt = e.dataTransfer;
+    if (dt.files && dt.files.length){
+      for (const f of dt.files){ await handleFile(f, x, y); }
+    } else {
+      const url = dt.getData('text/uri-list') || dt.getData('text/plain');
+      if (url) spawnLinkCard(url, x, y);
+    }
+  });
+
+  window.addEventListener('paste', e=>{
+    const text = e.clipboardData.getData('text');
+    if(text && isProbablyURL(text)){ const {x,y}=worldCenter(); spawnLinkCard(text,x,y); }
+  });
+
+  function isProbablyURL(t){ try{ new URL(t); return true; }catch{ return false; } }
+
+  async function handleFile(file, x, y){
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith('image/')) {
+      spawnImageCard(url, x, y, file.name);
+    } else if (file.type.startsWith('video/')) {
+      spawnVideoCard(url, x, y, file.name);
+    } else if (file.type.startsWith('text/')) {
+      const text = await file.text();
+      spawnTextCard(text, x, y, file.name);
+    } else if (file.type==='application/pdf'){
+      spawnLinkCard(url, x, y, file.name); // usa <iframe> con blob
+    } else {
+      // genérico: link para descargar
+      spawnGenericCard(url, x, y, file.name);
+    }
+  }
+
+  // ------- Cards -------
+  let zTop = 1, idSeq=0;
+  function commonCard(x,y,w=360,h=220){
+    const card = document.createElement('div');
+    card.className='card';
+    card.style.left = x+'px';
+    card.style.top  = y+'px';
+    card.style.width = w+'px';
+    card.style.height= h+'px';
+    card.style.zIndex = ++zTop;
+    card.dataset.id = ++idSeq;
+
+    const head = document.createElement('header');
+    head.innerHTML = `<div class="handle"><span class="dot"></span><strong>Card</strong></div>
+      <div class="actions">
+        <button class="iconbtn" title="Duplicar" data-act="dup">⎘</button>
+        <button class="iconbtn" title="Eliminar" data-act="del">✕</button>
+      </div>`;
+    const content = document.createElement('div'); content.className='content';
+    const resize = document.createElement('div'); resize.className='resize';
+
+    card.append(head, content, resize);
+    canvas.appendChild(card);
+
+    // drag within canvas
+    let dragging=false, off={x:0,y:0};
+    head.addEventListener('mousedown', (e)=>{ if(spaceDown) return; dragging=true; const r=card.getBoundingClientRect(); off.x=e.clientX-r.left; off.y=e.clientY-r.top; });
+    window.addEventListener('mousemove', (e)=>{ if(!dragging) return;
+      const w = toWorld(e.clientX, e.clientY); card.style.left = (w.x-off.x)+'px'; card.style.top=(w.y-off.y)+'px';});
+    window.addEventListener('mouseup', ()=>{ dragging=false; saveState(); });
+
+    // resize
+    let resizing=false, start={x:0,y:0}, base={w:0,h:0};
+    resize.addEventListener('mousedown', e=>{ resizing=true; start={x:e.clientX,y:e.clientY}; base={w:card.offsetWidth,h:card.offsetHeight}; e.stopPropagation(); });
+    window.addEventListener('mousemove', e=>{ if(!resizing) return; card.style.width = (base.w + (e.clientX-start.x)/scale)+'px'; card.style.height=(base.h + (e.clientY-start.y)/scale)+'px';});
+    window.addEventListener('mouseup', ()=>{ if(resizing){ resizing=false; saveState(); }});
+
+    // actions
+    head.addEventListener('click', e=>{
+      const act = e.target?.dataset?.act;
+      if(act==='del'){ card.remove(); saveState(); }
+      if(act==='dup'){ const rect = card.getBoundingClientRect(); const w = toWorld(rect.left+20, rect.top+20); const clone = card.cloneNode(true); clone.style.left=w.x+'px'; clone.style.top=w.y+'px'; clone.style.zIndex=++zTop; canvas.appendChild(clone); wireCard(clone); saveState(); }
+    });
+
+    // focus raise
+    card.addEventListener('mousedown', ()=>{ card.style.zIndex=++zTop; });
+
+    function wireCard(node){ // re-wire events for cloned nodes
+      const h = node.querySelector('header');
+      const r = node.querySelector('.resize');
+      let dragging=false, off={x:0,y:0};
+      h.addEventListener('mousedown', (e)=>{ if(spaceDown) return; dragging=true; const rr=node.getBoundingClientRect(); off.x=e.clientX-rr.left; off.y=e.clientY-rr.top; });
+      window.addEventListener('mousemove', (e)=>{ if(!dragging) return; const w = toWorld(e.clientX,e.clientY); node.style.left=(w.x-off.x)+'px'; node.style.top=(w.y-off.y)+'px'; });
+      window.addEventListener('mouseup', ()=>{ dragging=false; saveState(); });
+      let resizing=false, start={x:0,y:0}, base={w:0,h:0};
+      r.addEventListener('mousedown', e=>{ resizing=true; start={x:e.clientX,y:e.clientY}; base={w:node.offsetWidth,h:node.offsetHeight}; e.stopPropagation(); });
+      window.addEventListener('mousemove', e=>{ if(!resizing) return; node.style.width=(base.w+(e.clientX-start.x)/scale)+'px'; node.style.height=(base.h+(e.clientY-start.y)/scale)+'px'; });
+      window.addEventListener('mouseup', ()=>{ if(resizing){ resizing=false; saveState(); }});
+      h.addEventListener('click', e=>{
+        const act = e.target?.dataset?.act;
+        if(act==='del'){ node.remove(); saveState(); }
+        if(act==='dup'){ const rect = node.getBoundingClientRect(); const w = toWorld(rect.left+20, rect.top+20); const clone = node.cloneNode(true); clone.style.left=w.x+'px'; clone.style.top=w.y+'px'; clone.style.zIndex=++zTop; canvas.appendChild(clone); wireCard(clone); saveState(); }
+      });
+      node.addEventListener('mousedown', ()=> node.style.zIndex=++zTop);
+    }
+    return {card, head, content};
+  }
+
+  function spawnTextCard(text, x, y, title='Texto'){
+    const {card, content} = commonCard(x,y,360,220);
+    card.querySelector('header strong').textContent = title;
+    const pre = document.createElement('pre'); pre.textContent = text;
+    pre.addEventListener('dblclick', ()=>{
+      const t = prompt('Editar texto:', pre.textContent);
+      if(t!=null){ pre.textContent = t; saveState(); }
+    });
+    content.appendChild(pre);
+    saveState();
+  }
+  function spawnImageCard(url, x, y, title='Imagen'){
+    const {card, content} = commonCard(x,y,420,300);
+    card.querySelector('header strong').textContent = title;
+    const img = document.createElement('img'); img.src=url; img.alt=title;
+    content.appendChild(img); saveState();
+  }
+  function spawnVideoCard(url, x, y, title='Vídeo'){
+    const {card, content} = commonCard(x,y,480,320);
+    card.querySelector('header strong').textContent = title;
+    const v = document.createElement('video'); v.src=url; v.controls=true; v.playsInline=true; v.style.background='#000';
+    content.appendChild(v); saveState();
+  }
+  function spawnLinkCard(url, x, y, title='Enlace'){
+    const {card, content} = commonCard(x,y,520,360);
+    card.querySelector('header strong').textContent = title;
+    // iframe (algunos sitios bloquean por X-Frame-Options -> se verá vacío; dejamos link siempre)
+    const frame = document.createElement('iframe');
+    frame.src = url; frame.loading='lazy'; frame.referrerPolicy='no-referrer';
+    frame.style.width='100%'; frame.style.height='260px'; frame.style.border='0'; frame.style.background='#0b0d10';
+    const link = document.createElement('div');
+    link.className='linkcard';
+    link.innerHTML = `<div style="color:#cfe1de">🔗 ${escapeHtml(url)}</div>
+                      <div><a href="${escapeAttr(url)}" target="_blank" rel="noopener" style="color:#9ad0c7">Abrir en pestaña nueva</a></div>`;
+    content.append(frame, link);
+    saveState();
+  }
+  function spawnGenericCard(url, x, y, title='Archivo'){
+    const {card, content} = commonCard(x,y,360,180);
+    card.querySelector('header strong').textContent = title;
+    const link = document.createElement('div');
+    link.className='linkcard';
+    link.innerHTML = `<div>📄 ${escapeHtml(title)}</div><a href="${escapeAttr(url)}" download>Descargar</a>`;
+    content.appendChild(link); saveState();
+  }
+
+  function toWorld(cx, cy){
+    const rect = vp.getBoundingClientRect();
+    const vx = cx - rect.left, vy = cy - rect.top;
+    return { x: (vx - origin.x)/scale, y: (vy - origin.y)/scale };
+  }
+  function worldCenter(){
+    const rect = vp.getBoundingClientRect();
+    return toWorld(rect.left + rect.width/2, rect.top + rect.height/2);
+  }
+  const escapeHtml=(s)=> s.replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const escapeAttr=(s)=> s.replace(/"/g,'&quot;');
+
+  // ------- Persistencia (localStorage) -------
+  const KEY='infinite-canvas:v1';
+  function saveState(){
+    const nodes = [...canvas.querySelectorAll('.card')].map(c=>{
+      const rect = {x:parseFloat(c.style.left)||0, y:parseFloat(c.style.top)||0, w:c.offsetWidth, h:c.offsetHeight};
+      const head = c.querySelector('header strong')?.textContent || '';
+      const img = c.querySelector('img');
+      const vid = c.querySelector('video');
+      const pre = c.querySelector('pre');
+      const ifr = c.querySelector('iframe');
+      let type='text', payload='';
+      if(img){ type='image'; payload=img.src; }
+      else if(vid){ type='video'; payload=vid.src; }
+      else if(ifr){ type='link'; payload=ifr.src; }
+      else if(pre){ type='text'; payload=pre.textContent; }
+      else { type='unknown'; }
+
+      return {type, payload, rect, head};
+    });
+    const state = {scale, origin, nodes};
+    localStorage.setItem(KEY, JSON.stringify(state));
+  }
+  function loadState(){
+    const raw = localStorage.getItem(KEY); if(!raw) return;
+    try{
+      const st = JSON.parse(raw);
+      scale = st.scale || 1; origin = st.origin || {x:0,y:0}; setTransform(); updateZoomLabel();
+      st.nodes?.forEach(n=>{
+        if(n.type==='image') spawnImageCard(n.payload, n.rect.x, n.rect.y, n.head);
+        if(n.type==='video') spawnVideoCard(n.payload, n.rect.x, n.rect.y, n.head);
+        if(n.type==='link')  spawnLinkCard(n.payload, n.rect.x, n.rect.y, n.head);
+        if(n.type==='text')  spawnTextCard(n.payload, n.rect.x, n.rect.y, n.head);
+        const card = [...canvas.querySelectorAll('.card')].pop();
+        if(card){ card.style.width=n.rect.w+'px'; card.style.height=n.rect.h+'px'; }
+      });
+    }catch(e){ console.warn('No se pudo cargar el estado:', e); }
+  }
+  loadState();
+
+  document.getElementById('save').onclick = ()=>{ saveState(); flash('Guardado'); };
+  document.getElementById('clear').onclick = ()=>{
+    if(confirm('¿Borrar todas las tarjetas y el estado guardado?')){ localStorage.removeItem(KEY); [...canvas.querySelectorAll('.card')].forEach(n=>n.remove()); }
+  };
+  function flash(msg){
+    const b = document.createElement('div');
+    b.textContent=msg; b.style.position='fixed'; b.style.left='50%'; b.style.top='16px'; b.style.transform='translateX(-50%)';
+    b.style.background='var(--brand)'; b.style.color='#fff'; b.style.padding='8px 12px'; b.style.borderRadius='10px'; b.style.boxShadow='var(--shadow)';
+    document.body.appendChild(b); setTimeout(()=>b.remove(),1300);
+  }
+})();
+</script>
+</body>
+</html>
